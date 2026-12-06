@@ -37,7 +37,8 @@ export async function createApp(db,{dev=false}={}) {
   }else{
     const dist=fileURLToPath(new URL('../dist',import.meta.url));
     app.use(express.static(dist,{maxAge:'1h',index:false}));
-    app.get('/{*path}',(req,res)=>res.sendFile('index.html',{root:dist}));
+    app.use('/assets',(req,res)=>res.sendStatus(404));
+    app.get('/{*path}',(req,res)=>res.set('Cache-Control','no-cache').sendFile('index.html',{root:dist}));
   }
   app.use((error,req,res,next)=>{
     if(res.headersSent) return next(error);

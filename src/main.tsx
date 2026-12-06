@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useState} from 'react';
+import {Component,lazy,Suspense,useEffect,useState,type ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate} from 'react-router-dom';
 import {ChevronDown, Globe2, LogOut, Menu, Moon, Sun, UserRound, X} from 'lucide-react';
@@ -38,11 +38,19 @@ function Footer(){
  return <footer className="footer no-print"><div className="shell footer-inner"><div><Logo/><p>{t('Personalized tools for your next trip.','आपकी अगली यात्रा के लिए व्यक्तिगत उपकरण।','ನಿಮ್ಮ ಮುಂದಿನ ಪ್ರವಾಸಕ್ಕೆ ವೈಯಕ್ತಿಕ ಸಾಧನಗಳು.')}</p></div><nav aria-label="Footer navigation"><Link to="/explore">{t('Explore','खोजें','ಅನ್ವೇಷಿಸಿ')}</Link><Link to="/planner">{t('Trip planner','यात्रा योजना','ಪ್ರವಾಸ ಯೋಜಕ')}</Link><Link to="/chat">{t('AI assistant','AI सहायक','AI ಸಹಾಯಕ')}</Link><Link to="/admin/login">{t('Admin sign in','एडमिन साइन इन','ನಿರ್ವಾಹಕರ ಸೈನ್ ಇನ್')}</Link></nav></div><div className="shell footer-bottom">© {new Date().getFullYear()} TravelMate AI</div></footer>;
 }
 function Missing(){const{t}=useApp();return <main className="shell page"><PageTop title={t('Page not found','पृष्ठ नहीं मिला','ಪುಟ ಕಂಡುಬಂದಿಲ್ಲ')}/><Link className="button primary" to="/">{t('Go home','होम पर जाएँ','ಮುಖಪುಟಕ್ಕೆ ಹೋಗಿ')}</Link></main>;}
+class PageBoundary extends Component<{children:ReactNode},{failed:boolean}> {
+ state={failed:false};
+ static getDerivedStateFromError(){return {failed:true};}
+ render(){
+  if(!this.state.failed) return this.props.children;
+  return <main className="shell page"><h1>This page couldn’t load</h1><p>Refresh to get the latest version of TravelMate AI.</p><button className="button primary" onClick={()=>window.location.reload()}>Reload page</button></main>;
+ }
+}
 function App(){
  const location=useLocation();
- return <><ScrollReset/><Navigation/><Suspense fallback={<Loading/>}><Routes>
+ return <><ScrollReset/><Navigation/><PageBoundary key={location.pathname}><Suspense fallback={<Loading/>}><Routes>
   <Route path="/" element={<main><Home/></main>}/><Route path="/explore" element={<Explore/>}/><Route path="/destination/:id" element={<Destination/>}/><Route path="/stays" element={<Stays/>}/><Route path="/planner" element={<Planner/>}/><Route path="/budget" element={<Budget/>}/><Route path="/trip/:id" element={<TripPage/>}/><Route path="/chat/:id?" element={<ChatPage/>}/>
   <Route path="/login" element={<Login key="login"/>}/><Route path="/signup" element={<Login signup key="signup"/>}/><Route path="/account/:action" element={<AccountAction key={location.pathname}/>}/><Route path="/dashboard" element={<Dashboard/>}/><Route path="/admin/login" element={<Login admin key="admin"/>}/><Route path="/admin" element={<Admin/>}/><Route path="*" element={<Missing/>}/>
- </Routes></Suspense><Footer/>{!location.pathname.startsWith('/chat')&&<FloatingChat/>}</>;
+ </Routes></Suspense></PageBoundary><Footer/>{!location.pathname.startsWith('/chat')&&<FloatingChat/>}</>;
 }
-createRoot(document.getElementById('root')!).render(<BrowserRouter><AppProvider><App/></AppProvider></BrowserRouter>);
+createRoot(document.getElementById('root')!).render(<PageBoundary><BrowserRouter><AppProvider><App/></AppProvider></BrowserRouter></PageBoundary>);

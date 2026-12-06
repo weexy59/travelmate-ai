@@ -13,11 +13,12 @@ export async function createDb({url=process.env.DATABASE_URL, path=process.env.P
   const schema = await readFile(new URL('./schema.sql',import.meta.url),'utf8');
   if (url) await connection.query(schema);
   else await connection.exec(schema);
-  for (const place of catalog) {
-    await query('INSERT INTO countries VALUES ($1) ON CONFLICT DO NOTHING',[place.country]);
-    await query('INSERT INTO states VALUES ($1,$2) ON CONFLICT DO NOTHING',[place.country,place.region]);
-    await query('INSERT INTO destinations(id,name,country,region,category,data) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING',[place.id,place.name,place.country,place.region,place.category,place]);
-  }
+  const seed=JSON.stringify(catalog);
+  await query("INSERT INTO countries SELECT DISTINCT item->>'country' FROM jsonb_array_elements($1::jsonb) item ON CONFLICT DO NOTHING",[seed]);
+  await query("INSERT INTO states SELECT DISTINCT item->>'country',item->>'region' FROM jsonb_array_elements($1::jsonb) item ON CONFLICT DO NOTHING",[seed]);
+  await query(`INSERT INTO destinations(id,name,country,region,category,data)
+    SELECT item->>'id',item->>'name',item->>'country',item->>'region',item->>'category',item
+    FROM jsonb_array_elements($1::jsonb) item ON CONFLICT DO NOTHING`,[seed]);
   for (const [id,city,name,type,price,rating,details] of [
     ['lake-stay','udaipur','Lake Pichola Guesthouse','Homestay',2200,4.4,'Wi-Fi, lake views, breakfast'],
     ['city-hostel','udaipur','Old City Backpackers','Hostel',750,4.1,'Dorm beds, rooftop, luggage storage'],

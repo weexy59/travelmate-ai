@@ -14,7 +14,8 @@ export type Translate=(en:string,hi?:string,kn?:string)=>string;
 export const locale={en:'en-IN',hi:'hi-IN',kn:'kn-IN'};
 export const money=(value:number,lang:Lang='en')=>new Intl.NumberFormat(locale[lang],{style:'currency',currency:'INR',maximumFractionDigits:0}).format(value);
 export async function api<T=void>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
- const response=await fetch('/api'+path,{method,credentials:'same-origin',signal,headers:body===undefined?undefined:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const deadline=AbortSignal.timeout(90000);
+ const response=await fetch('/api'+path,{method,credentials:'same-origin',signal:signal?AbortSignal.any([signal,deadline]):deadline,headers:body===undefined?undefined:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error??('Request failed ('+response.status+')'));}
  if(response.status===204||!response.headers.get('content-type')?.includes('application/json')) return undefined as T;
  return response.json() as Promise<T>;
