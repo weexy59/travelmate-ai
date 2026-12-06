@@ -72,8 +72,8 @@ test('travel account, multilingual planning, chat and data persistence',async(t)
   assert.equal(profile.lang,'kn');
   await call('/destinations/udaipur');
   await call('/favorites/udaipur',{method:'PUT',status:204});
-  const plan=await call('/planner',{method:'POST',body:{origin:'Jaipur',destination:'udaipur',departure:'2027-02-01',returnDate:'2027-02-03',adults:2,children:0,budget:17000,transport:'Car',stay:'Hotel',food:'',style:'Balanced',preferences:'Heritage',lang:'kn'}});
-  assert.equal(plan.days.length,3);
+  const plan=await call('/planner',{method:'POST',body:{origin:'Jaipur',destination:'udaipur',departure:'2027-02-01',returnDate:'2027-03-02',adults:2,children:0,budget:17000,transport:'Car',stay:'Hotel',food:'',style:'Balanced',preferences:'Heritage',lang:'kn'}});
+  assert.equal(plan.days.length,30);
   assert.match(plan.days[0].activities[0].period,/ಬೆಳಗ್ಗೆ/);
   const trip=await call('/trips',{method:'POST',body:plan,status:201});
   await call('/trips/'+trip.id,{status:404,as:''});

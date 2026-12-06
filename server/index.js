@@ -16,10 +16,11 @@ export async function createApp(db,{dev=false}={}) {
   app.disable('x-powered-by');
   if(process.env.TRUST_PROXY) app.set('trust proxy',Number(process.env.TRUST_PROXY));
   app.use(helmet({contentSecurityPolicy:dev?false:{directives:{
-    imgSrc:["'self'",'data:','https:'],scriptSrc:["'self'"],connectSrc:["'self'"],styleSrc:["'self'",'https:','\'unsafe-inline\''],fontSrc:["'self'",'https:','data:'],
+    frameSrc:['https://www.openstreetmap.org'],imgSrc:["'self'",'data:','https:'],scriptSrc:["'self'"],connectSrc:["'self'"],styleSrc:["'self'",'https:','\'unsafe-inline\''],fontSrc:["'self'",'https:','data:'],
     upgradeInsecureRequests:domain?.startsWith('https:')?[]:null
-  }},crossOriginResourcePolicy:{policy:'same-site'}}));
+  }},referrerPolicy:{policy:'strict-origin-when-cross-origin'},crossOriginResourcePolicy:{policy:'same-site'}}));
   app.use(cors({origin:(origin,callback)=>callback(null,Boolean(domain&&origin===domain)),credentials:true}));
+  app.use('/api/trips',express.json({limit:'4mb'}));
   app.use(express.json({limit:'750kb'}));
   const limiter=(limit,windowMs)=>rateLimit({limit,windowMs,standardHeaders:'draft-8',legacyHeaders:false,message:{error:'Too many requests. Please try again later.'}});
   app.use('/api',limiter(300,60_000));

@@ -80,12 +80,19 @@ export function categoryLabel(category:string,t:Translate){
  const names:Record<string,[string,string]>={Heritage:['विरासत','ಪರಂಪರೆ'],Nature:['प्रकृति','ಪ್ರಕೃತಿ'],Mountains:['पहाड़','ಪರ್ವತಗಳು'],Beach:['समुद्र तट','ಕಡಲತೀರ'],City:['शहर','ನಗರ'],Adventure:['रोमांच','ಸಾಹಸ'],Wildlife:['वन्यजीव','ವನ್ಯಜೀವಿ'],Pilgrimage:['तीर्थ','ತೀರ್ಥಯಾತ್ರೆ']};
  const entry=names[category];return t(category,entry?.[0],entry?.[1]);
 }
+export function DestinationPhoto({place,hero=false}:{place:Place;hero?:boolean}){
+ const photo=useRequest<{url:string;title:string}>(place.photo?null:'/destinations/'+place.id+'/photo');
+ const [failed,setFailed]=useState('');
+ const url=place.photo||photo.data?.url;
+ if(url&&url!==failed) return <img src={url} alt={place.photo?place.name:photo.data?.title||place.name} loading={hero?'eager':'lazy'} onError={()=>setFailed(url)}/>;
+ return hero?null:<div className={'place-placeholder '+place.category.toLowerCase()}><Mountain size={58} strokeWidth={1}/></div>;
+}
 export function PlaceCard({place}:{place:Place}){
  const {t,lang,user,favoriteIds,toggleFavorite,notify}=useApp(),navigate=useNavigate();
  const saved=favoriteIds.includes(place.id);
  return <article className="place-card">
   <div className="place-media">
-   <Link className="image-link" to={'/destination/'+place.id} aria-label={place.name}>{place.photo?<img src={place.photo} alt={place.name} loading="lazy"/>:<div className={'place-placeholder '+place.category.toLowerCase()}><Mountain size={58} strokeWidth={1}/></div>}</Link>
+   <Link className="image-link" to={'/destination/'+place.id} aria-label={place.name}><DestinationPhoto place={place}/></Link>
    <span className="category-chip">{categoryLabel(place.category,t)}</span>
    <button className={'heart '+(saved?'saved':'')} aria-label={saved?t('Remove favourite','पसंदीदा से हटाएँ','ಮೆಚ್ಚಿನ ಪಟ್ಟಿಯಿಂದ ತೆಗೆದುಹಾಕಿ'):t('Save favourite','पसंदीदा में जोड़ें','ಮೆಚ್ಚಿನ ಪಟ್ಟಿಗೆ ಸೇರಿಸಿ')} aria-pressed={saved} onClick={()=>{if(!user)return navigate('/login?next='+encodeURIComponent('/destination/'+place.id));toggleFavorite(place.id).catch(e=>notify(e.message,true));}}><Heart size={18} fill={saved?'currentColor':'none'}/></button>
   </div>

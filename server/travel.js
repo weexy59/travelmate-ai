@@ -8,13 +8,14 @@ const text=(max=200)=>z.string().trim().min(1).max(max);
 const date=z.iso.date();
 const indexDay=s=>Date.parse(s)/86400000;
 const daysBetween=(start,end)=>indexDay(end)-indexDay(start)+1;
+const maxTripDays=3660;
 const plan=z.object({
   origin:text(100),destination:placeId,departure:date,returnDate:date,
   adults:z.number().int().min(1).max(40),children:z.number().int().min(0).max(30),budget:z.number().int().min(0).max(100000000),
   transport:text(32),stay:text(32),food:z.string().trim().max(100),style:text(40),preferences:z.string().max(500),lang
-}).refine(p=>daysBetween(p.departure,p.returnDate)>0&&daysBetween(p.departure,p.returnDate)<=21,{message:'Choose a trip length of 1–21 days'});
+}).refine(p=>daysBetween(p.departure,p.returnDate)>0,{message:'Return date must be on or after departure'}).refine(p=>daysBetween(p.departure,p.returnDate)<=maxTripDays,{message:'Choose a date range of 3,660 days or fewer'});
 const activity=z.object({period:text(30),name:text(280),duration:text(80),transport:text(80),cost:z.number().finite().min(0).max(1e7),distance:z.number().finite().min(0).max(1000).nullable()});
-const itinerary=z.object({title:text(180),departure:date,returnDate:date,destination:placeId,budget:z.number().min(0).max(1e8),total:z.number().min(0).max(1e8),travelers:z.number().int().min(1).max(70),packing:z.array(text(100)).max(30),days:z.array(z.object({date,activities:z.array(activity).max(16)})).min(1).max(21),expenses:z.array(z.object({name:text(120),cost:z.number().min(0).max(1e7)})).max(100).default([])});
+const itinerary=z.object({title:text(180),departure:date,returnDate:date,destination:placeId,budget:z.number().min(0).max(1e8),total:z.number().min(0).max(1e8),travelers:z.number().int().min(1).max(70),packing:z.array(text(100)).max(30),days:z.array(z.object({date,activities:z.array(activity).max(16)})).min(1).max(maxTripDays),expenses:z.array(z.object({name:text(120),cost:z.number().min(0).max(1e7)})).max(100).default([])});
 const labels={
  en:{morning:'Morning',afternoon:'Afternoon',evening:'Evening',arrival:'Arrive and check in',walk:'Walk around',meal:'Try',later:'Explore at your own pace',packing:['Photo ID','Reusable water bottle','Phone charger','Comfortable shoes','Weather-appropriate layers']},
  hi:{morning:'सुबह',afternoon:'दोपहर',evening:'शाम',arrival:'पहुँचें और चेक-इन करें',walk:'आसपास टहलें',meal:'स्थानीय स्वाद चखें',later:'अपनी गति से घूमें',packing:['पहचान पत्र','पानी की बोतल','फोन चार्जर','आरामदायक जूते','मौसम के अनुसार कपड़े']},
@@ -70,10 +71,36 @@ export function travel(app,db) {
     if(req.user) await db.query('INSERT INTO bookmarks(user_id,destination_id) VALUES($1,$2) ON CONFLICT(user_id,destination_id) DO UPDATE SET updated_at=now()',[req.user.id,place.id]);
     res.json(place);
   });
+  app.get('/api/destinations/:id/photo',async(req,res)=>{
+    const place=await recordPlace(db,req);
+    const params=new URLSearchParams({action:'query',format:'json',generator:'geosearch',ggscoord:`${place.lat}|${place.lon}`,ggsradius:'10000',ggslimit:'12',prop:'pageimages',pithumbsize:'900',pilicense:'free'});
+    try {
+      const response=await fetch('https://en.wikipedia.org/w/api.php?'+params,{headers:{'User-Agent':'TravelMateAI/1.0 (https://github.com/weexy59/travelmate-ai)'},signal:AbortSignal.timeout(8000)});
+      if(!response.ok) throw new Error();
+      const pages=Object.values((await response.json()).query?.pages||{});
+      const matched=pages.filter(page=>page.thumbnail?.source?.startsWith('https://upload.wikimedia.org/')).sort((a,b)=>Number(b.title.toLowerCase()===place.name.toLowerCase())-Number(a.title.toLowerCase()===place.name.toLowerCase())||a.index-b.index)[0];
+      if(matched) return res.set('Cache-Control','public, max-age=86400').json({url:matched.thumbnail.source,title:matched.title,source:'https://en.wikipedia.org/?curid='+matched.pageid});
+    } catch {}
+    res.set('Cache-Control','public, max-age=300').json(null);
+  });
+  app.get('/api/places/search',async(req,res)=>{
+    const {lat,lon,kind,q}=z.object({lat:z.coerce.number().min(-90).max(90),lon:z.coerce.number().min(-180).max(180),kind:z.enum(['hotels','restaurants']),q:z.string().trim().max(100).default('')}).parse(req.query);
+    const tags=kind==='hotels'?'["tourism"~"^(hotel|hostel|guest_house|motel|apartment|resort|camp_site)$"]':'["amenity"~"^(restaurant|cafe|fast_food|food_court|bar|pub|ice_cream)$"]';
+    const query=new URLSearchParams({data:`[out:json][timeout:15];nwr(around:7000,${lat},${lon})${tags}["name"];out center 700;`});
+    try {
+      const response=await fetch('https://overpass-api.de/api/interpreter?'+query,{signal:AbortSignal.timeout(18000)});
+      if(!response.ok) throw new Error();
+      const {elements}=await response.json();
+      const distance=(a,b)=>Math.hypot(a-lat,(b-lon)*Math.cos(lat*Math.PI/180));
+      const entries=elements.map(x=>({id:x.type+x.id,name:x.tags.name,type:x.tags.tourism||x.tags.amenity,cuisine:x.tags.cuisine,hours:x.tags.opening_hours,lat:x.lat??x.center?.lat,lon:x.lon??x.center?.lon})).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon));
+      const terms=q.toLowerCase().split(/\s+/);
+      res.set('Cache-Control','public, max-age=180').json(entries.filter(x=>terms.every(term=>[x.name,x.type,x.cuisine].join(' ').toLowerCase().includes(term))).sort((a,b)=>distance(a.lat,a.lon)-distance(b.lat,b.lon)).slice(0,40));
+    } catch { fail(503,'Local listings are temporarily unavailable. Use the map search link to continue.'); }
+  });
   app.get('/api/destinations/:id/weather',async(req,res)=>{
     const p=await recordPlace(db,req);
     try {
-      const q=new URLSearchParams({latitude:p.lat,longitude:p.lon,current:'temperature_2m,relative_humidity_2m,weather_code',daily:'temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone:'auto',forecast_days:'5'});
+      const q=new URLSearchParams({latitude:p.lat,longitude:p.lon,current:'temperature_2m,relative_humidity_2m,weather_code,apparent_temperature,wind_speed_10m',daily:'temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone:'auto',forecast_days:'5'});
       const weather=await fetch('https://api.open-meteo.com/v1/forecast?'+q,{signal:AbortSignal.timeout(12000)});
       if(!weather.ok) throw new Error();
       res.json(await weather.json());
