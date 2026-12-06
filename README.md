@@ -49,7 +49,7 @@ The homepage photos are from Unsplash. Featured imagery includes [Lago di Braies
 
 The Dockerfile and Railway configuration are included for a future deployment. Build and run with `docker build -t travelmate-ai .` and `docker run --env-file .env -p 3000:3000 travelmate-ai` using a PostgreSQL URL reachable by the container. On Railway, add one app service and one PostgreSQL service, reference the database URL from the app service, set `TRUST_PROXY=1`, and configure provider secrets. The app uses `RAILWAY_PUBLIC_DOMAIN` to infer its HTTPS origin unless `APP_URL` is provided. Railway checks `/api/health` before serving traffic. [Railway PostgreSQL](https://docs.railway.com/databases/postgresql) · [Railway CLI deployment](https://docs.railway.com/cli/up)
 
-On Render, create a Blueprint from a connected repository. The included `render.yaml` defines a Docker web service and a PostgreSQL database in Singapore, connects them through `DATABASE_URL`, and configures the health check. The app uses `RENDER_EXTERNAL_URL` for its public origin. Render's free PostgreSQL instance expires after 30 days. [Render Blueprints](https://render.com/docs/infrastructure-as-code) · [Render free plan](https://render.com/docs/free)
+On Render, create a Blueprint from the repository. The included `render.yaml` defines a Free Docker web service in Singapore. Paste the Neon PostgreSQL connection string into the service’s `DATABASE_URL` environment variable in Render. The app uses `RENDER_EXTERNAL_URL` for its public origin. [Render Blueprints](https://render.com/docs/infrastructure-as-code) · [Neon connection setup](https://neon.com/docs/connect/connect-from-any-app)
 
 ## REST API
 
