@@ -52,6 +52,30 @@ async function recordPlace(db,req) {
  if(!place) fail(404,'Destination not found');
  return place.data;
 }
+const providerHeaders={'User-Agent':'TravelMateAI/1.0 (https://github.com/weexy59/travelmate-ai)'};
+async function providerJson(url,timeout=12000) {
+  const response=await fetch(url,{headers:providerHeaders,signal:AbortSignal.timeout(timeout)});
+  if(!response.ok) throw new Error('Provider returned '+response.status);
+  return response.json();
+}
+const overpass=(query,timeout)=>Promise.any(['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'].map(origin=>providerJson(origin+'?'+query,timeout)));
+async function fallbackWeather(place) {
+  const url='https://api.met.no/weatherapi/locationforecast/2.0/compact?'+new URLSearchParams({lat:place.lat.toFixed(4),lon:place.lon.toFixed(4)});
+  const {properties}=await providerJson(url);
+  const [first]=properties.timeseries;
+  const now=first.data.instant.details;
+  const descriptions={clearsky:0,fair:1,partlycloudy:2,cloudy:3,fog:45};
+  const symbol=first.data.next_1_hours?.summary.symbol_code?.split('_')[0]||'cloudy';
+  const code=descriptions[symbol]??(symbol.includes('thunder')?95:symbol.includes('snow')?73:61);
+  const days=new Map();
+  for(const point of properties.timeseries){
+    const day=point.time.slice(0,10);
+    if(!days.has(day)) days.set(day,[]);
+    days.get(day).push(point.data.instant.details.air_temperature);
+  }
+  const forecast=[...days.entries()].slice(0,5);
+  return {source:'MET Norway',current:{temperature_2m:now.air_temperature,relative_humidity_2m:now.relative_humidity,weather_code:code,wind_speed_10m:now.wind_speed*3.6},daily:{time:forecast.map(([date])=>date),temperature_2m_max:forecast.map(([,values])=>Math.max(...values)),temperature_2m_min:forecast.map(([,values])=>Math.min(...values)),precipitation_probability_max:forecast.map(()=>null)}};
+}
 export function travel(app,db) {
   app.get('/api/destinations',async(req,res)=>{
     const q=z.object({q:z.string().max(100).default(''),country:z.string().max(80).optional(),region:z.string().max(80).optional(),category:z.enum(categories).optional(),
@@ -75,10 +99,10 @@ export function travel(app,db) {
     const place=await recordPlace(db,req);
     const params=new URLSearchParams({action:'query',format:'json',generator:'geosearch',ggscoord:`${place.lat}|${place.lon}`,ggsradius:'10000',ggslimit:'12',prop:'pageimages',pithumbsize:'900',pilicense:'free'});
     try {
-      const response=await fetch('https://en.wikipedia.org/w/api.php?'+params,{headers:{'User-Agent':'TravelMateAI/1.0 (https://github.com/weexy59/travelmate-ai)'},signal:AbortSignal.timeout(8000)});
-      if(!response.ok) throw new Error();
-      const pages=Object.values((await response.json()).query?.pages||{});
-      const matched=pages.filter(page=>page.thumbnail?.source?.startsWith('https://upload.wikimedia.org/')).sort((a,b)=>Number(b.title.toLowerCase()===place.name.toLowerCase())-Number(a.title.toLowerCase()===place.name.toLowerCase())||a.index-b.index)[0];
+      const direct=new URLSearchParams({action:'query',format:'json',titles:place.name,redirects:'1',prop:'pageimages|pageprops',pithumbsize:'900',pilicense:'free'});
+      const responses=await Promise.allSettled([direct,params].map(query=>providerJson('https://en.wikipedia.org/w/api.php?'+query,8000)));
+      const pages=responses.flatMap(result=>result.status==='fulfilled'?Object.values(result.value.query?.pages||{}):[]);
+      const matched=pages.find(page=>!Object.hasOwn(page.pageprops||{},'disambiguation')&&page.thumbnail?.source?.startsWith('https://upload.wikimedia.org/'));
       if(matched) return res.set('Cache-Control','public, max-age=86400').json({url:matched.thumbnail.source,title:matched.title,source:'https://en.wikipedia.org/?curid='+matched.pageid});
     } catch {}
     res.set('Cache-Control','public, max-age=300').json(null);
@@ -88,9 +112,7 @@ export function travel(app,db) {
     const tags=kind==='hotels'?'["tourism"~"^(hotel|hostel|guest_house|motel|apartment|resort|camp_site)$"]':'["amenity"~"^(restaurant|cafe|fast_food|food_court|bar|pub|ice_cream)$"]';
     const query=new URLSearchParams({data:`[out:json][timeout:15];nwr(around:7000,${lat},${lon})${tags}["name"];out center 700;`});
     try {
-      const response=await fetch('https://overpass-api.de/api/interpreter?'+query,{signal:AbortSignal.timeout(18000)});
-      if(!response.ok) throw new Error();
-      const {elements}=await response.json();
+      const {elements}=await overpass(query,18000);
       const distance=(a,b)=>Math.hypot(a-lat,(b-lon)*Math.cos(lat*Math.PI/180));
       const entries=elements.map(x=>({id:x.type+x.id,name:x.tags.name,type:x.tags.tourism||x.tags.amenity,cuisine:x.tags.cuisine,hours:x.tags.opening_hours,lat:x.lat??x.center?.lat,lon:x.lon??x.center?.lon})).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon));
       const terms=q.toLowerCase().split(/\s+/);
@@ -101,18 +123,15 @@ export function travel(app,db) {
     const p=await recordPlace(db,req);
     try {
       const q=new URLSearchParams({latitude:p.lat,longitude:p.lon,current:'temperature_2m,relative_humidity_2m,weather_code,apparent_temperature,wind_speed_10m',daily:'temperature_2m_max,temperature_2m_min,precipitation_probability_max',timezone:'auto',forecast_days:'5'});
-      const weather=await fetch('https://api.open-meteo.com/v1/forecast?'+q,{signal:AbortSignal.timeout(12000)});
-      if(!weather.ok) throw new Error();
-      res.json(await weather.json());
+      const weather=await providerJson('https://api.open-meteo.com/v1/forecast?'+q,7000).catch(()=>fallbackWeather(p));
+      res.set('Cache-Control','public, max-age=600').json(weather);
     } catch { fail(503,'Weather is temporarily unavailable'); }
   });
   app.get('/api/destinations/:id/nearby',async(req,res)=>{
     const p=await recordPlace(db,req);
     try {
       const q=new URLSearchParams({data:`[out:json][timeout:10];nwr(around:3500,${Number(p.lat)},${Number(p.lon)})["tourism"~"attraction|museum|hotel|hostel"]["name"];out center 35;`});
-      const reply=await fetch('https://overpass-api.de/api/interpreter?'+q,{signal:AbortSignal.timeout(13000)});
-      if(!reply.ok) throw new Error();
-      const data=await reply.json();
+      const data=await overpass(q,13000);
       res.json(data.elements.map(x=>({id:x.type+x.id,name:x.tags.name,type:x.tags.tourism,lat:x.lat??x.center?.lat,lon:x.lon??x.center?.lon})).filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)));
     }catch { fail(503,'Nearby places are temporarily unavailable'); }
   });

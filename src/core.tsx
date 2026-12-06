@@ -52,15 +52,20 @@ export function AppProvider({children}:{children:ReactNode}){
  return <Context.Provider value={{user,loading,lang,setLanguage,t,reload,config,favoriteIds,toggleFavorite,notify}}>{children}{notice&&<div className={'toast '+(notice.error?'error':'')} role="status">{notice.error?<CircleAlert size={19}/>:<CheckCircle2 size={19}/>} {notice.text}<button aria-label="Dismiss" onClick={()=>setNotice(null)}><X size={17}/></button></div>}</Context.Provider>;
 }
 export const useApp=()=>useContext(Context);
-export function useRequest<T>(url:string|null){
+export function useRequest<T>(url:string|null,fallbackUrl?:string){
  const [data,setData]=useState<T|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(Boolean(url)),[version,setVersion]=useState(0);
  useEffect(()=>{
   if(!url){setData(null);setError('');setBusy(false);return;}
   const controller=new AbortController();
   setError('');setBusy(true);
-  api<T>(url,'GET',undefined,controller.signal).then(setData).catch(err=>{if(!controller.signal.aborted)setError(err.message);}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
+  api<T>(url,'GET',undefined,controller.signal).catch(async error=>{
+   if(!fallbackUrl||controller.signal.aborted) throw error;
+   const response=await fetch(fallbackUrl,{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
+   if(!response.ok) throw error;
+   return response.json() as Promise<T>;
+  }).then(result=>{if(!controller.signal.aborted)setData(result);}).catch(err=>{if(!controller.signal.aborted)setError(err.message);}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return ()=>controller.abort();
- },[url,version]);
+ },[url,version,fallbackUrl]);
  return {data,error,busy,refresh:()=>setVersion(x=>x+1)};
 }
 export function Logo(){return <Link to="/" className="brand" aria-label="TravelMate AI home"><span className="brand-icon"><Compass size={22}/></span><span>Travel<span className="brand-mate">Mate</span><sup>AI</sup></span></Link>;}
