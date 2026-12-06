@@ -131,17 +131,16 @@ function LivePlaces({kind,destination,initial}:{kind:'hotels'|'restaurants';dest
  const location=lookup?(picked||cities.data?.[0]):destinationInfo.data;
  const lat=location&&('latitude' in location?location.latitude:location.lat);
  const lon=location&&('longitude' in location?location.longitude:location.lon);
- useEffect(()=>{const timer=setTimeout(()=>setQuery(keyword.trim()),450);return()=>clearTimeout(timer);},[keyword]);
  const url=lat!=null&&lon!=null?'/places/search?'+new URLSearchParams({lat:String(lat),lon:String(lon),kind,q:query}):null;
  const entries=useRequest<LocalListing[]>(url);
- const results=entries.data?.filter(x=>keyword.trim().toLowerCase().split(/\s+/).every(term=>[x.name,x.type,x.cuisine].join(' ').toLowerCase().includes(term)));
+ const results=entries.data;
  const mapQuery=[keyword,kind==='hotels'?'hotels and stays':'restaurants and cafes',location?.name||lookup||city].filter(Boolean).join(' ');
  return <section className="panel detail-panel local-places"><h2>Search live {kind==='hotels'?'stays':'food and drink'}</h2>
  <form className="inline wrap tools" onSubmit={e=>{e.preventDefault();setPicked(null);setLookup(city.trim());}}>
  <label>City or destination <input value={city} onChange={e=>setCity(e.target.value)} required placeholder="e.g. Kyoto"/></label>
  <button className="button primary">Search city</button></form>
  {cities.data&&cities.data.length>1&&<label>Choose a location <select value={picked?.id||cities.data[0].id} onChange={e=>setPicked(cities.data?.find(c=>String(c.id)===e.target.value)||null)}>{cities.data.map(c=><option key={c.id} value={c.id}>{[c.name,c.admin1,c.country].filter(Boolean).join(', ')}</option>)}</select></label>}
- <div className="inline wrap tools"><label>Filter by name, type or cuisine <input value={keyword} onChange={e=>setKeyword(e.target.value)} placeholder={kind==='hotels'?'e.g. hostel':'e.g. cafe or Italian'}/></label><a className="button outline" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)} target="_blank" rel="noreferrer">Search Google Maps</a></div>
+ <form className="inline wrap tools" onSubmit={e=>{e.preventDefault();setQuery(keyword.trim());}}><label>Filter by name, type or cuisine <input value={keyword} onChange={e=>setKeyword(e.target.value)} placeholder={kind==='hotels'?'e.g. hostel':'e.g. cafe or Italian'}/></label><button className="button outline">Search places</button><a className="button outline" href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(mapQuery)} target="_blank" rel="noreferrer">Search Google Maps</a></form>
  {(cities.busy||entries.busy)&&<Loading/>}<ErrorBox message={cities.error||entries.error}/>
  {!cities.busy&&lookup&&!location&&!cities.error&&<p>No matching city. Try its full name or use Google Maps.</p>}
  {!entries.busy&&results&&<><p>{results.length} matching places near {location?.name}. Listings come from OpenStreetMap.</p><div className="cards">{results.map(x=><article key={x.id} className="panel detail-panel"><small>{x.type.replaceAll('_',' ')}{x.cuisine?' · '+x.cuisine.replaceAll(';',', '):''}</small><h3>{x.name}</h3>{x.hours&&<p>{x.hours}</p>}<a className="button outline" href={directions(x.lat,x.lon)} target="_blank" rel="noreferrer">View on map</a></article>)}</div></>}

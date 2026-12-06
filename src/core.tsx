@@ -86,10 +86,10 @@ export function categoryLabel(category:string,t:Translate){
  const entry=names[category];return t(category,entry?.[0],entry?.[1]);
 }
 export function DestinationPhoto({place,hero=false}:{place:Place;hero?:boolean}){
- const photo=useRequest<{url:string;title:string}>(place.photo?null:'/destinations/'+place.id+'/photo');
+ const photo=useRequest<{url:string;title:string;source:string}>(place.photo?null:'/destinations/'+place.id+'/photo');
  const [failed,setFailed]=useState('');
  const url=place.photo||photo.data?.url;
- if(url&&url!==failed) return <img src={url} alt={place.photo?place.name:photo.data?.title||place.name} loading={hero?'eager':'lazy'} onError={()=>setFailed(url)}/>;
+ if(url&&url!==failed) return <><img src={url} alt={place.photo?place.name:photo.data?.title||place.name} loading={hero?'eager':'lazy'} onError={()=>setFailed(url)}/>{hero&&photo.data?.source&&<a className="photo-credit" href={photo.data.source} target="_blank" rel="noreferrer">Photo source</a>}</>;
  return hero?null:<div className={'place-placeholder '+place.category.toLowerCase()}><Mountain size={58} strokeWidth={1}/></div>;
 }
 export function PlaceCard({place}:{place:Place}){

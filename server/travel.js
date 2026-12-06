@@ -97,6 +97,7 @@ export function travel(app,db) {
   });
   app.get('/api/destinations/:id/photo',async(req,res)=>{
     const place=await recordPlace(db,req);
+    if(place.id==='paris') return res.json({url:'https://upload.wikimedia.org/wikipedia/commons/thumb/7/73/Eiffel_Tower_from_Champ-de-Mars_by_Thomas_Depenbusch.jpg/960px-Eiffel_Tower_from_Champ-de-Mars_by_Thomas_Depenbusch.jpg',title:'Eiffel Tower from the Champ de Mars',source:'https://commons.wikimedia.org/wiki/File:Eiffel_Tower_from_Champ-de-Mars_by_Thomas_Depenbusch.jpg'});
     const params=new URLSearchParams({action:'query',format:'json',generator:'geosearch',ggscoord:`${place.lat}|${place.lon}`,ggsradius:'10000',ggslimit:'12',prop:'pageimages',pithumbsize:'900',pilicense:'free'});
     try {
       const direct=new URLSearchParams({action:'query',format:'json',titles:place.name,redirects:'1',prop:'pageimages|pageprops',pithumbsize:'900',pilicense:'free'});
@@ -110,9 +111,14 @@ export function travel(app,db) {
   app.get('/api/places/search',async(req,res)=>{
     const {lat,lon,kind,q}=z.object({lat:z.coerce.number().min(-90).max(90),lon:z.coerce.number().min(-180).max(180),kind:z.enum(['hotels','restaurants']),q:z.string().trim().max(100).default('')}).parse(req.query);
     const tags=kind==='hotels'?'["tourism"~"^(hotel|hostel|guest_house|motel|apartment|resort|camp_site)$"]':'["amenity"~"^(restaurant|cafe|fast_food|food_court|bar|pub|ice_cream)$"]';
-    const query=new URLSearchParams({data:`[out:json][timeout:15];nwr(around:7000,${lat},${lon})${tags}["name"];out center 700;`});
+    const query=new URLSearchParams({data:`[out:json][timeout:15];nwr(around:7000,${lat},${lon})${tags}["name"];out center qt 700;`});
     try {
-      const {elements}=await overpass(query,18000);
+      const {elements}=await overpass(query,9000).catch(async()=>{
+        const lookup=new URLSearchParams({q:q||(kind==='hotels'?'hotel':'restaurant'),format:'jsonv2',bounded:'1',viewbox:[lon-.055,lat+.045,lon+.055,lat-.045].join(','),limit:'35'});
+        const places=await providerJson('https://nominatim.openstreetmap.org/search?'+lookup,8000);
+        const allowed=kind==='hotels'?['hotel','hostel','guest_house','motel','apartment','resort','camp_site']:['restaurant','cafe','fast_food','food_court','bar','pub','ice_cream'];
+        return {elements:places.filter(x=>allowed.includes(x.type)).map(x=>({type:x.osm_type,id:x.osm_id,lat:Number(x.lat),lon:Number(x.lon),tags:{name:x.name||x.display_name.split(',')[0],amenity:x.type}}))};
+      });
       const distance=(a,b)=>Math.hypot(a-lat,(b-lon)*Math.cos(lat*Math.PI/180));
       const entries=elements.map(x=>({id:x.type+x.id,name:x.tags.name,type:x.tags.tourism||x.tags.amenity,cuisine:x.tags.cuisine,hours:x.tags.opening_hours,lat:x.lat??x.center?.lat,lon:x.lon??x.center?.lon})).filter(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon));
       const terms=q.toLowerCase().split(/\s+/);
@@ -159,9 +165,11 @@ export function travel(app,db) {
   app.get('/api/geocode',async(req,res)=>{
     const name=text(90).parse(req.query.q);
     try {
-      const reply=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&name='+encodeURIComponent(name),{signal:AbortSignal.timeout(10000)});
-      if(!reply.ok) throw new Error();
-      res.json((await reply.json()).results||[]);
+      const locations=await providerJson('https://geocoding-api.open-meteo.com/v1/search?count=5&name='+encodeURIComponent(name),7000).then(result=>result.results||[]).catch(async()=>{
+        const q=new URLSearchParams({q:name,format:'jsonv2',addressdetails:'1',limit:'5'});
+        return (await providerJson('https://nominatim.openstreetmap.org/search?'+q,8000)).map(x=>({id:x.place_id,name:x.name,latitude:Number(x.lat),longitude:Number(x.lon),admin1:x.address?.state,country:x.address?.country}));
+      });
+      res.set('Cache-Control','public, max-age=600').json(locations);
     }catch { fail(503,'Location search is temporarily unavailable'); }
   });
   app.post('/api/planner',async(req,res)=>{

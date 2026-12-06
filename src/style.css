@@ -31,3 +31,4 @@ label{display:flex;flex-direction:column;gap:5px;font-size:.9rem;color:var(--ink
 .weather-metrics{display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:16px;font-size:.9rem}
 .local-places{margin-bottom:18px}
 .local-places .cards{margin-top:14px}
+.destination-hero .photo-credit{position:absolute;right:12px;bottom:10px;color:white;background:#132e28ad;padding:3px 8px;border-radius:5px;font-size:.75rem}
