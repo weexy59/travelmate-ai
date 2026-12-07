@@ -1,3 +1,4 @@
+import Feedback from './feedback';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useNavigate,useParams} from 'react-router-dom';
 import {Bot,Maximize2,MessageCircle,Mic,Pencil,Plus,Send,Sparkles,Trash2,Volume2,X} from 'lucide-react';
@@ -80,6 +81,7 @@ function ChatWorkspace({id,onChange,compact=false,guest=false}:{id?:string;onCha
  <div className="chat-body">{(guest||!config.ai)&&<p className="detail-panel">Catalog guide · {guest?<Link to="/login?next=/chat">Sign in to save conversations</Link>:t('Destination advice from the TravelMate catalog')}</p>}<div className="chat-toolbar">{!guest&&<button className="button plain" onClick={()=>setShowHistory(x=>!x)} aria-expanded={showHistory}>{t('Chat history','चैट का इतिहास','ಚಾಟ್ ಇತಿಹಾಸ')}</button>}<button className="button plain" disabled={busy} onClick={()=>select()}><Plus size={16}/>{t('New chat','नई चैट','ಹೊಸ ಚಾಟ್')}</button></div><div className="messages" ref={thread} aria-live="polite">
  {!messages.length&&<div className="empty chat-empty"><span className="brand-icon"><Sparkles size={24}/></span><h2>{t('Let’s plan something good.','आइए कुछ अच्छा प्लान करें।','ಒಳ್ಳೆಯ ಪ್ರವಾಸವೊಂದನ್ನು ಯೋಜಿಸೋಣ.')}</h2><div className="suggestions">{suggestions.map(x=><button className="button outline" disabled={busy} key={x} onClick={()=>send(x)}>{x}</button>)}</div></div>}
  {messages.map((m,i)=><div className={'message '+m.role} key={m.id??i}>{m.content||<span className="typing">{t('Thinking…','सोच रहा है…','ಯೋಚಿಸಲಾಗುತ್ತಿದೆ…')}</span>}{m.role==='assistant'&&m.content&&<button className="icon-button" aria-label="Read reply aloud" onClick={()=>speak(m.content)}><Volume2 size={16}/></button>}</div>)}</div>
+ {!busy&&messages.some(m=>m.role==='assistant'&&m.content)&&<div className="detail-panel"><Feedback key={messages.length} area="assistant"/></div>}
  <ErrorBox message={error||(id?history.error:'')}/>
  <form className="chat-compose" onSubmit={e=>{e.preventDefault();send(input);}}><textarea placeholder={t('Ask about your next trip…','अपनी अगली यात्रा के बारे में पूछें…','ನಿಮ್ಮ ಮುಂದಿನ ಪ್ರವಾಸದ ಬಗ್ಗೆ ಕೇಳಿ…')} aria-label="Message" rows={1} maxLength={4000} value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(input);}}}/>{Voice&&<button type="button" className="icon-button" disabled={listening} aria-label="Use microphone" onClick={dictate}><Mic size={19}/></button>}<button className="button primary" aria-label="Send message" disabled={busy||!input.trim()}><Send size={18}/></button></form></div></div>;
 }

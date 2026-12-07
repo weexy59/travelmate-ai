@@ -2,7 +2,7 @@ import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
-import { ZodError } from 'zod';
+import { z,ZodError } from 'zod';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createDb } from './db.js';
@@ -26,6 +26,11 @@ export async function createApp(db,{dev=false}={}) {
   app.use('/api',limiter(300,60_000));
   app.get('/api/health',async(req,res)=>{await db.query('SELECT 1');res.json({status:'ok'});});
   auth(app,db,limiter(25,15*60_000),domain);
+  app.post('/api/feedback',limiter(8,15*60_000),async(req,res)=>{
+    const entry=z.object({id:z.uuid(),area:z.enum(['itinerary','assistant']),rating:z.number().int().min(1).max(5),comment:z.string().trim().max(1000)}).parse(req.body);
+    await db.query('INSERT INTO product_feedback(id,user_id,area,rating,comment) VALUES($1,$2,$3,$4,$5) ON CONFLICT(id) DO NOTHING',[entry.id,req.user?.id||null,entry.area,entry.rating,entry.comment]);
+    res.sendStatus(204);
+  });
   travel(app,db);
   chat(app,db,limiter(18,60_000));
   admin(app,db);

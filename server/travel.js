@@ -340,6 +340,9 @@ export function travel(app,db) {
 const adminPlace=z.object({name:text(100),country:text(80),region:text(80),category:z.enum(categories),lat:z.number().min(-90).max(90),lon:z.number().min(-180).max(180),budget:z.number().int().min(0),months:text(120),attractions:z.array(text(120)).min(1).max(25),food:text(120),festival:text(120),photo:z.union([z.url({protocol:/^https$/}),z.string().regex(/^\/images\/[a-z0-9-]+\.jpg$/),z.null()]),description:z.object({en:text(600),hi:text(600),kn:text(600)}),duration:z.number().int().min(1).max(21),climate:z.enum(['Cool','Tropical','Varied']),adventure:z.enum(['Low','Moderate','High']),family:z.boolean(),couple:z.boolean(),solo:z.boolean(),popularity:z.number().int()});
 export function admin(app,db) {
   app.use('/api/admin',requireUser,requireAdmin);
+  app.get('/api/admin/feedback',async(req,res)=>{
+    res.json(await db.rows('SELECT id,area,rating,comment,created_at FROM product_feedback ORDER BY created_at DESC,id DESC LIMIT 100'));
+  });
   app.get('/api/admin',async(req,res)=>{
     const [users,reviews,destinations,hotels,restaurants]=await Promise.all([
       db.rows('SELECT u.id,u.name,u.email,u.active,u.verified,(a.user_id IS NOT NULL) AS admin FROM users u LEFT JOIN admins a ON u.id=a.user_id ORDER BY u.created_at DESC LIMIT 200'),

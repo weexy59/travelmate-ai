@@ -63,3 +63,13 @@ CREATE TABLE IF NOT EXISTS trip_members (
  trip_id uuid REFERENCES trips ON DELETE CASCADE, user_id uuid REFERENCES users ON DELETE CASCADE,
  PRIMARY KEY(trip_id,user_id)
 );
+
+CREATE TABLE IF NOT EXISTS product_feedback (
+ id uuid PRIMARY KEY,
+ user_id uuid REFERENCES users ON DELETE SET NULL,
+ area text NOT NULL CHECK(area IN ('itinerary','assistant')),
+ rating integer NOT NULL CHECK(rating BETWEEN 1 AND 5),
+ comment text NOT NULL CHECK(char_length(comment)<=1000),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS product_feedback_created ON product_feedback(created_at DESC);

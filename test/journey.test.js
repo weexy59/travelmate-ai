@@ -62,6 +62,11 @@ test('travel account, multilingual planning, chat and data persistence',async(t)
   assert.match(guide.answer,/Humayun/);
   assert.match(guide.answer,/Chandni Chowk/);
   assert.equal(guide.answer.match(/Lodhi Garden/g)?.length,1);
+  const feedback={id:'e96baf31-455b-4fd6-ac4d-fd63c7610f66',area:'assistant',rating:4,comment:'Clear route suggestions'};
+  await call('/feedback',{method:'POST',body:feedback,status:204,as:''});
+  await call('/feedback',{method:'POST',body:feedback,status:204,as:''});
+  await call('/feedback',{method:'POST',body:{...feedback,rating:6},status:400,as:''});
+  await call('/admin/feedback',{status:401,as:''});
   const destinations=await call('/destinations?limit=100');
   assert.equal(destinations.total,82);
   assert.equal(new Set(destinations.items.filter(x=>x.country==='India').map(x=>x.region)).size,36);
@@ -102,6 +107,8 @@ test('travel account, multilingual planning, chat and data persistence',async(t)
   await call('/trips/'+trip.id+'/members',{method:'POST',body:{email:'second@travelmate.example'},as:firstSession});
   await call('/trips/'+trip.id,{method:'PATCH',body:{data:{...plan,title:'Group trip'}},as:secondSession});
   await call('/admin/login',{method:'POST',body:{email:process.env.ADMIN_EMAIL,password:process.env.ADMIN_PASSWORD}});
+  const submissions=await call('/admin/feedback');
+  assert.deepEqual(submissions.map(x=>x.comment),[feedback.comment]);
   const admin=await call('/admin');assert.equal(admin.stats.trips,1);
   await call('/admin/reviews/'+admin.reviews[0].id,{method:'PATCH',body:{status:'published'},status:204});
   assert.equal((await call('/destinations/udaipur/reviews',{as:''}))[0].rating,5);
