@@ -58,6 +58,10 @@ test('travel account, multilingual planning, chat and data persistence',async(t)
   }
   await start();
   assert.deepEqual(await call('/health'),{status:'ok'});
+  const guide=await call('/travel-guide',{method:'POST',body:{message:'3 days in Delhi',language:'en'},as:''});
+  assert.match(guide.answer,/Humayun/);
+  assert.match(guide.answer,/Chandni Chowk/);
+  assert.equal(guide.answer.match(/Lodhi Garden/g)?.length,1);
   const destinations=await call('/destinations?limit=100');
   assert.equal(destinations.total,82);
   assert.equal(new Set(destinations.items.filter(x=>x.country==='India').map(x=>x.region)).size,36);

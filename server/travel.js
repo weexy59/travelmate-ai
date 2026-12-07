@@ -34,15 +34,60 @@ export function createPlan(input,place) {
     const relevance=name=>interests.filter(x=>name.toLowerCase().includes(x)).length;
     attractions.sort((a,b)=>relevance(b)-relevance(a));
   }
-  const food=input.food ? `${input.food} · ${l.meal} ${place.food}` : `${l.meal} ${place.food}`;
   const count=daysBetween(input.departure,input.returnDate);
+  const groupCost=place.budget*(input.adults+input.children*0.65);
+  const local=(en,hi,kn)=>({en,hi,kn})[input.lang];
+  const meal=input.food || place.food;
+  const districtPlans={
+  'new-delhi':[
+    ['Humayun’s Tomb','Sunder Nursery','Dinner in Nizamuddin'],
+    ['Red Fort','Jama Masjid and the lanes of Chandni Chowk','Old Delhi food stop'],
+    ['Lodhi Garden','Khan Market','India Gate and Kartavya Path']
+  ],
+  paris:[
+    ['Trocadéro','Eiffel Tower and the Champ de Mars','Seine riverside walk'],
+    ['Louvre','Tuileries Garden','Dinner near Palais-Royal'],
+    ['Sacré-Cœur','Montmartre and Place du Tertre','Dinner near Abbesses']
+  ],
+  kyoto:[
+    ['Kiyomizu-dera','Sannenzaka and Ninenzaka','Gion evening walk'],
+    ['Fushimi Inari Taisha','Tōfuku-ji','Dinner near Kyoto Station'],
+    ['Arashiyama Bamboo Grove','Tenryū-ji and the Katsura River','Dinner in central Kyoto']
+  ]
+  };
+  const itinerary=districtPlans[place.id]?.slice(0,count);
+  if(place.id==='new-delhi'&&itinerary?.length>1&&new Date((indexDay(input.departure)+1)*86400000).getUTCDay()===1){
+    const alternative=itinerary.length>2?2:0;
+    [itinerary[1],itinerary[alternative]]=[itinerary[alternative],itinerary[1]];
+  }
   const days=Array.from({length:count},(_,i)=>{
-    const sight=attractions[i%attractions.length];
-    return {date:new Date((indexDay(input.departure)+i)*86400000).toISOString().slice(0,10),activities:[
-      {period:l.morning,name:i===0&&count>1?`${l.arrival} · ${input.origin} → ${place.name}`:sight,duration:i===0&&count>1?'120 min':'90 min',transport:input.transport,cost:costs(reduced?0.15:0.23),distance:null},
-      {period:l.afternoon,name:i===0?sight:`${l.walk} ${attractions[(i+1)%attractions.length]}`,duration:input.style==='Relaxed'?'60 min':'90 min',transport:input.transport,cost:costs(reduced?0.12:0.22),distance:null},
-      {period:l.evening,name:i>attractions.length?`${l.later} · ${food}`:food,duration:'60 min',transport:input.transport,cost:costs(reduced?stayFactor*0.65:stayFactor),distance:null}
-    ]};
+    const activities=[];
+    function add(period,name,duration,cost,transport=input.transport){
+      activities.push({period,name,duration,transport,cost,distance:null});
+    }
+    const curated=itinerary?.[i];
+    const arrival=i===0&&count>1;
+    const departure=i===count-1&&count>1;
+    if(arrival) add(l.morning,`${l.arrival} · ${input.origin} → ${place.name}`,local('Allow time for transfer','स्थानांतरण के लिए समय रखें','ವರ್ಗಾವಣೆಗೆ ಸಮಯ ಇರಲಿ'),0);
+    if(curated){
+      if(!arrival) add(l.morning,curated[0],'90 min',costs(0.10));
+      add(l.afternoon,arrival?curated.slice(0,2).join(' → '):curated[1],arrival?'150 min':'120 min',costs(0.12));
+      add(l.evening,curated[2]+(input.food?' · '+input.food:''),'60–90 min',costs(0.18));
+    }else{
+      const sight=attractions[i];
+      if(sight) add(arrival?l.afternoon:l.morning,sight,input.style==='Relaxed'?'60–90 min':'90–120 min',costs(0.12));
+      if(i===0){
+        add(arrival?l.evening:l.afternoon,local('Local meal','स्थानीय भोजन','ಸ್ಥಳೀಯ ಊಟ')+' · '+meal,'60 min',costs(0.18));
+      }else if(sight&&!departure){
+        add(l.afternoon,local('Explore the area around','आसपास का इलाका देखें','ಸುತ್ತಲಿನ ಪ್ರದೇಶ ನೋಡಿ')+' '+sight,'60–90 min',costs(0.10),local('Walk or local transit','पैदल या स्थानीय परिवहन','ನಡಿಗೆ ಅಥವಾ ಸ್ಥಳೀಯ ಸಾರಿಗೆ'));
+      }else if(!sight&&!departure){
+        add(l.afternoon,local('Flexible day in','अपने समय पर घूमें','ನಿಮ್ಮ ಸಮಯಕ್ಕೆ ತಕ್ಕಂತೆ ಸುತ್ತಾಡಿ')+' '+place.name,local('At your pace','अपनी गति से','ನಿಮ್ಮ ವೇಗದಲ್ಲಿ'),costs(0.15));
+      }
+    }
+    const date=new Date((indexDay(input.departure)+i)*86400000).toISOString().slice(0,10);
+    if(departure) add(local('Departure','प्रस्थान','ನಿರ್ಗಮನ'),local('Check out and allow time for your onward journey','चेक-आउट और आगे की यात्रा के लिए समय रखें','ಚೆಕ್-ಔಟ್ ಮಾಡಿ, ಮುಂದಿನ ಪ್ರಯಾಣಕ್ಕೆ ಸಮಯ ಬಿಡಿ'),local('Confirm your departure time','प्रस्थान का समय जाँचें','ನಿರ್ಗಮನ ಸಮಯ ಪರಿಶೀಲಿಸಿ'),0);
+    if(!departure&&count>1) add(local('Overnight','रात्रि विश्राम','ರಾತ್ರಿ ವಾಸ್ತವ್ಯ'),local('Accommodation estimate','ठहरने का अनुमान','ವಸತಿ ಅಂದಾಜು')+' · '+input.stay,local('1 night','1 रात','1 ರಾತ್ರಿ'),Math.round(groupCost*stayFactor*(reduced?0.75:1)),'—');
+    return {date,activities};
   });
   return {title:`${place.name} · ${count} ${input.lang==='hi'?'दिन':input.lang==='kn'?'ದಿನಗಳು':'days'}`,departure:input.departure,returnDate:input.returnDate,destination:place.id,travelers,budget:input.budget,packing:l.packing,days,total:days.flatMap(d=>d.activities).reduce((a,b)=>a+b.cost,0),expenses:[]};
 }
